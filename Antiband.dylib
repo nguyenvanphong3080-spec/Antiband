@@ -1,0 +1,26 @@
+```javascript
+(function(){
+const C={SX:2.4,SY:2.4,SM:0.72,AL:true,FOV:190,ASH:0.62,HEAD:true,HOFF:0.33,NR:true,RR:0.88,FS:0,TS:'.enemy, .player, [data-enemy]',OV:true,OC:'#0f0',ALK:'ShiftLeft',TOG:'KeyA'};
+let S={act:true,aim:false,mx:0,my:0,fx:0,fy:0,lt:0,th:new Map(),raf:null,sk:0};
+let ov=null;
+function cl(v,a,b){return Math.min(b,Math.max(a,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+function dst(x1,y1,x2,y2){return Math.hypot(x1-x2,y1-y2);}
+function getCenter(e){let r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};}
+function getHead(e){let r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height*C.HOFF};}
+function pred(id,pos){if(!S.th.has(id))S.th.set(id,[]);let h=S.th.get(id);h.push({x:pos.x,y:pos.y,t:performance.now()});if(h.length>10)h.shift();if(h.length<2)return pos;let vx=0,vy=0;for(let i=1;i<h.length;i++){let dt=h[i].t-h[i-1].t;if(dt>0){vx+=(h[i].x-h[i-1].x)/dt;vy+=(h[i].y-h[i-1].y)/dt;}}vx/=(h.length-1);vy/=(h.length-1);return{x:pos.x+vx*0.12*1000,y:pos.y+vy*0.12*1000};}
+function bestTarget(){if(!C.AL)return null;let tg=[];try{tg=Array.from(document.querySelectorAll(C.TS));if(tg.length>15)tg=tg.slice(0,15);}catch(e){return null;}let best=null,bd=C.FOV+1;let now=performance.now(),dt=(now-S.lt)/1000;for(let i=0;i<tg.length;i++){let e=tg[i];if(!e.isConnected)continue;let pos=C.HEAD?getHead(e):getCenter(e);let id=e.id||e.className||i;let pp=pred(id,pos,dt);let d=dst(pp.x,pp.y,S.mx,S.my);if(d<bd&&d<=C.FOV){bd=d;best={el:e,pos:pp,dist:d,id:id};}}S.lt=now;return best;}
+function updateOverlay(){if(!C.OV||!ov)return;ov.innerHTML=`<div style="background:#000c;color:${C.OC};font-family:monospace;padding:6px 10px;border-radius:8px;font-size:12px;z-index:99999;">🔫 AIM+NR | ${S.act?'ON':'OFF'} | Aim:${S.aim?'LOCK':'IDLE'}<br>FOV:${C.FOV} | Sens:${C.SX}/${C.SY}<br>NR:${C.NR?'ON':'OFF'}</div>`;}
+function createOverlay(){if(!C.OV||ov)return;ov=document.createElement('div');ov.style.position='fixed';ov.style.bottom='10px';ov.style.right='10px';ov.style.zIndex='999999';ov.style.pointerEvents='none';document.body.appendChild(ov);updateOverlay();}
+let lastTh=0;
+function onMove(e){if(!C.SM||!S.act)return;let now=performance.now();if(now-lastTh<2)return;lastTh=now;let dx=e.movementX||0,dy=e.movementY||0;let sx=dx*C.SX,sy=dy*C.SY;S.fx=S.fx*C.SM+sx*(1-C.SM);S.fy=S.fy*C.SM+sy*(1-C.SM);let nx=S.mx+S.fx,ny=S.my+S.fy;nx=cl(nx,0,innerWidth);ny=cl(ny,0,innerHeight);if(!S.aim){let ev=new MouseEvent('mousemove',{clientX:nx,clientY:ny,movementX:S.fx,movementY:S.fy,view:window,bubbles:true});window.dispatchEvent(ev);}S.mx=nx;S.my=ny;}
+function onKeyDown(e){let k=e.code;if(k===C.ALK){S.aim=true;e.preventDefault();}if(k===C.TOG){S.act=!S.act;updateOverlay();e.preventDefault();}if(k==='KeyF'){C.FOV=Math.min(400,C.FOV+10);updateOverlay();e.preventDefault();}if(k==='KeyR'){C.FOV=Math.max(50,C.FOV-10);updateOverlay();e.preventDefault();}}
+function onKeyUp(e){if(e.code===C.ALK)S.aim=false;}
+let skip=0;
+function frame(t){if(C.FS>0){skip=(skip+1)%(C.FS+1);if(skip!==0){S.raf=requestAnimationFrame(frame);return;}}if(S.act&&C.AL&&S.aim){let tar=bestTarget();if(tar){let dx=tar.pos.x-S.mx,dy=tar.pos.y-S.my;let maxd=32;dx=cl(dx,-maxd,maxd);dy=cl(dy,-maxd,maxd);dx*=(1-C.ASH);dy*=(1-C.ASH);if(Math.abs(dx)>0.3||Math.abs(dy)>0.3){let nx=S.mx+dx,ny=S.my+dy;nx=cl(nx,0,innerWidth);ny=cl(ny,0,innerHeight);let ev=new MouseEvent('mousemove',{clientX:nx,clientY:ny,movementX:dx,movementY:dy,view:window,bubbles:true});window.dispatchEvent(ev);S.mx=nx;S.my=ny;}}}if(C.NR&&S.act){let rdx=0.7*C.RR,rdy=1.1*C.RR;if(Math.abs(rdx)>0.05||Math.abs(rdy)>0.05){let ev=new MouseEvent('mousemove',{clientX:S.mx,clientY:S.my,movementX:-rdx*0.9,movementY:-rdy*0.9,view:window,bubbles:true});window.dispatchEvent(ev);}}S.raf=requestAnimationFrame(frame);}
+function init(){window.addEventListener('mousemove',onMove);window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',onKeyUp);createOverlay();S.raf=requestAnimationFrame(frame);console.log('🔥 AntiBand FF Script | 100% Performance | Hold Shift to aimlock | F/R adjust FOV | A toggle');}
+function destroy(){if(S.raf)cancelAnimationFrame(S.raf);window.removeEventListener('mousemove',onMove);window.removeEventListener('keydown',onKeyDown);window.removeEventListener('keyup',onKeyUp);if(ov&&ov.remove)ov.remove();}
+window.FFUltimate={init,destroy,cfg:C};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+```
